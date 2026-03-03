@@ -8,6 +8,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -31,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -106,36 +109,102 @@ class MainActivity : ComponentActivity() {
                                                     .border(1.dp, Color.Black).fillMaxWidth(),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Text("${vm.sgrid.cells[index].main_digit}", textAlign = TextAlign.Center)
+                                                val id = vm.sgrid.value.GetRowColFromID(index)
+                                                Text("${vm.sgrid.value.cells[id.first][id.second].main_digit}", textAlign = TextAlign.Center)
                                             }
                                         }
                                     }
                                 }
                                 Spacer(Modifier.height(25.dp))
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().weight(1f).background(Color.Cyan).align(Alignment.End)
+                                KeypadGrid {  }
+                                /*
+                            Box(
+                                modifier = Modifier.fillMaxWidth().weight(1f).background(Color.Cyan).align(Alignment.End)
+                            ) {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(6),
+                                    modifier = Modifier.fillMaxSize()
                                 ) {
-                                    LazyVerticalGrid(
-                                        columns = GridCells.Fixed(6),
-                                        modifier = Modifier.fillMaxSize()
-                                    ) {
-                                        items(24) { index ->
-                                            Box(
-                                                modifier = Modifier.aspectRatio(1f)
-                                                    .background(Color.LightGray)
-                                                    .border(1.dp, Color.Black).fillMaxWidth(),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text("${index}", textAlign = TextAlign.Center)
-                                            }
+                                    items(24) { index ->
+                                        Box(
+                                            modifier = Modifier.aspectRatio(1f)
+                                                .background(Color.LightGray)
+                                                .border(1.dp, Color.Black).fillMaxWidth(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text("${index}", textAlign = TextAlign.Center)
                                         }
                                     }
                                 }
+                                }
+                                 */
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun KeypadKey(modifier: Modifier = Modifier, selected: Boolean = false, enabled: Boolean = true, label: String, note: String? = null, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    val background = if (selected) Color(0xFFF2F2F2) else Color(0xFF4A4A4A)
+    val foreground = if (selected) Color(0xFF111111) else Color(0xFFE9E9E9)
+    val noteColor = if (selected) Color(0xFF2A2A2A) else Color(0xFFBDBDBD)
+
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)                // <- makes it a square
+            .clip(shape)
+            .background(background)
+            .then(
+                if (enabled) Modifier.clickable(onClick = onClick) else Modifier
+            )
+            .padding(10.dp)
+    ) {
+        Text(
+            text = label,
+            color = foreground,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.align(Alignment.Center)
+        )
+
+        if (note != null) {
+            Text(
+                text = note,
+                color = noteColor,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.align(Alignment.BottomEnd)
+            )
+        }
+    }
+}
+
+@Composable
+fun KeypadGrid(
+    modifier: Modifier = Modifier,
+    onKey: (Int) -> Unit = {}
+) {
+    // 3x3 like the picture (1..9)
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(6),
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        userScrollEnabled = false
+    ) {
+        items(24) { i ->
+            val n = i + 1
+            KeypadKey(
+                label = n.toString(),
+                selected = (n == 1), // example: highlight 1
+                modifier = Modifier.size(40.dp),
+                onClick = { onKey(n) }
+            )
         }
     }
 }

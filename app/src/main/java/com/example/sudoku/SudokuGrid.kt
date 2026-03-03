@@ -9,6 +9,19 @@ Reachables that are default handled by normal sudoku rules:
 - dominos
  */
 
+/*
+Backend grid should have
+- Center digit
+- Corner digits
+- Middle digits
+- Cell modifiers
+- Cell connectivity
+
+View Model grid should have
+- Current highlight state
+-
+ */
+
 class SudokuGrid {
     val cells = MutableList(9) { rindex ->
         MutableList<CellData>(9) {
@@ -16,8 +29,6 @@ class SudokuGrid {
         }
     }
 
-    var select_highlighted = mutableListOf<Int>()
-    var collision_highlighted = mutableListOf<Int>()
     var reachable_rules: Array<(row: Int, col: Int, reachable: MutableSet<Int>) -> Unit> = arrayOf()
 
     var knight_reachable_coord_modifiers = listOf<Pair<Int, Int>>(
@@ -264,7 +275,7 @@ class SudokuGrid {
 
     fun GetRenbanCollisions(row: Int, col: Int, digit: Int): DigitCollisions {
         val cell = CellData(0)
-        var result: DigitCollisions
+        var result = DigitCollisions()
         if (HasFlag(cell, CellFlag.RENBAN)) {
             val reachable = GetLineReachable(0, 0, CellFlag.RENBAN)
             result = GetAllDigitCollisions(digit, reachable)
@@ -301,19 +312,19 @@ class SudokuGrid {
             -       return
              */
             if (digit in (min_on_line + 1)..<max_on_line) {
-                return listOf()
+                return result
             }
             if (digit > max_on_line) {
                 val digit_diff = abs(min_on_line - digit)
                 if (digit_diff >= reachable.size) {
-                    result.add(GetCellID(row, col))
+                    result.main_collisions.add(GetCellID(row, col))
                     return result
                 }
             }
             if (digit < min_on_line) {
                 val digit_diff = abs(max_on_line - digit)
                 if (digit_diff >= reachable.size) {
-                    result.add(GetCellID(row, col))
+                    result.main_collisions.add(GetCellID(row, col))
                     return result
                 }
             }
@@ -322,7 +333,7 @@ class SudokuGrid {
             still need to check the DigitCollision functions for digit matching
              */
         }
-        return listOf()
+        return result
     }
 
     fun GetGermanWhisperCollisions(row: Int, col: Int, reachable: MutableSet<Int>) {
