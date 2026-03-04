@@ -22,6 +22,10 @@ View Model grid should have
 -
  */
 
+/*
+Will need an enum or struct for tracking what actions are done to use in an undo/redo stack
+ */
+
 class SudokuGrid {
     val cells = MutableList(9) { rindex ->
         MutableList<CellData>(9) {
