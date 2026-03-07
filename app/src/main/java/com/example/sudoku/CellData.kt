@@ -5,10 +5,9 @@ import androidx.compose.ui.graphics.Color
 data class CellData(val newid: Int) {
     val id: Int = 0
     var main_digit: Int = newid
-    val corner_digits = Array<Boolean>(9){false}
-    val center_digits = Array<Boolean>(9){false}
-    val colors = Array<Color>(9){Color.Transparent}
-    //val modifier_table_indices = mutableListOf<List<Int>>() //first digit in array is the modifier number
+    var corner_digit_mask = 0
+    var center_digit_mask = 0
+    var color_mask = 0
     var flags: Int = 0
     val connected_cells = mutableListOf<ConnectedCell>()
 }

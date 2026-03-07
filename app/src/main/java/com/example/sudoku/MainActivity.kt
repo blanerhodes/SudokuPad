@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,7 +34,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.font.Font
@@ -42,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
@@ -50,92 +55,36 @@ import kotlin.math.min
 
 class MainActivity : ComponentActivity() {
 
-    var vm = SudokuViewModel()
+    val vm by viewModels<SudokuViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val vm by viewModels<SudokuViewModel>()
-        val fontFamily = FontFamily(
-            Font(R.font.inconsolata_light, FontWeight.Light),
-            Font(R.font.inconsolata_black, FontWeight.Black),
-            Font(R.font.inconsolata_bold, FontWeight.Bold),
-            Font(R.font.inconsolata_extrabold, FontWeight.ExtraBold),
-            Font(R.font.inconsolata_extralight, FontWeight.ExtraLight),
-            Font(R.font.inconsolata_medium, FontWeight.Medium),
-            Font(R.font.inconsolata_regular, FontWeight.Normal),
-            Font(R.font.inconsolata_semibold, FontWeight.SemiBold)
-        )
         setContent {
             SudokuTheme {
                 Scaffold(Modifier.fillMaxSize()) { innerPadding ->
                     BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                        val controls_max = maxHeight * 0.35f
+                        val controls_height = (maxHeight * 0.28f).coerceIn(220.dp, 360.dp)
+                        val header_padding = 16.dp
                         Column(modifier = Modifier.fillMaxSize().background(Color.LightGray)) {
-                            HeaderBar(modifier = Modifier.fillMaxWidth().padding(16.dp))
-                            Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp)) {
-                                MechanicsStrip(Modifier.fillMaxWidth().padding(bottom = 8.dp)) //need to make this
-                                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                                    val grid_size = min(this.maxWidth, this.maxHeight)
-                                    Box(Modifier.size(grid_size).background(Color.Green)) {
-                                        SudokuGridUI(Modifier.matchParentSize())
-                                        //SudokuOverlays()
+                            HeaderBar(modifier = Modifier.fillMaxWidth().padding(header_padding))
+                            Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp), contentAlignment = Alignment.TopCenter) {
+                                Column(Modifier.fillMaxSize()) {
+                                    MechanicsStrip(Modifier.fillMaxWidth().padding(bottom = 8.dp)) //need to make this
+                                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                        val grid_size = min(this.maxWidth, this.maxHeight)
+                                        Box(Modifier.size(grid_size)) {
+                                            SudokuGridUI(vm, Modifier.matchParentSize(), onCellTap = {cell_id -> vm.onAction(ActionType.GRID_CELL_SELECT, cell_id)})
+                                            SudokuGridOverlay(vm, Modifier.matchParentSize())
+                                        }
                                     }
                                 }
                             }
-                            ControlsPanel(modifier = Modifier.fillMaxWidth().heightIn(max = controls_max).padding(16.dp))
+                            ControlsPanel(modifier = Modifier.fillMaxWidth().height(controls_height).padding(16.dp), onAction = vm::onAction)
                         }
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun KeypadKey(modifier: Modifier = Modifier, selected: Boolean = false, enabled: Boolean = true, label: String, note: String? = null, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
-    val background = if (selected) Color(0xFFF2F2F2) else Color(0xFF4A4A4A)
-    val foreground = if (selected) Color(0xFF111111) else Color(0xFFE9E9E9)
-    val noteColor = if (selected) Color(0xFF2A2A2A) else Color(0xFFBDBDBD)
-
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(background)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(10.dp)
-    ) {
-        Text(text = label, color = foreground, fontSize = 10.sp, fontWeight = FontWeight.Medium,
-            modifier = Modifier.align(Alignment.Center)
-        )
-
-        if (note != null) {
-            Text(text = note, color = noteColor, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.align(Alignment.BottomEnd)
-            )
-        }
-    }
-}
-
-//@Preview
-@Composable
-fun KeypadGrid(modifier: Modifier = Modifier, onKey: (Int) -> Unit = {}) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(6),
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        userScrollEnabled = false
-    ) {
-        items(24) { i ->
-            val n = i + 1
-            KeypadKey(
-                label = n.toString(),
-                selected = (n == 1), // example: highlight 1
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                onClick = { onKey(n) }
-            )
         }
     }
 }
@@ -174,16 +123,79 @@ fun MechanicsStrip(modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+fun KeypadGrid(modifier: Modifier = Modifier, onKey: (Int) -> Unit) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        userScrollEnabled = false
+    ) {
+        items(9) { i ->
+            val n = i + 1
+            KeypadKey(
+                label = n.toString(),
+                selected = (n == 1), // example: highlight 1
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                onClick = { onKey(n) }
+            )
+        }
+    }
+}
 
+@Composable
+fun KeypadKey(modifier: Modifier = Modifier, selected: Boolean = false, enabled: Boolean = true,
+              label: String, note: String? = null, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    val background = if (selected) Color(0xFFF2F2F2) else Color(0xFF4A4A4A)
+    val foreground = if (selected) Color(0xFF111111) else Color(0xFFE9E9E9)
+    val noteColor = if (selected) Color(0xFF2A2A2A) else Color(0xFFBDBDBD)
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(background)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(10.dp)
+    ) {
+        Text(text = label, color = foreground, fontSize = 10.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.align(Alignment.Center)
+        )
+
+        if (note != null) {
+            Text(text = note, color = noteColor, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.align(Alignment.BottomEnd)
+            )
+        }
+    }
+}
+
+/*
+Board lines
+Mechanic graphics
+Cell Coloring
+ */
+@Composable
+fun SudokuGridUnderlay() {
+
+}
 //@Preview
 @Composable
-fun SudokuGridUI(modifier: Modifier = Modifier) {
-
+fun SudokuGridUI(vm: SudokuViewModel, modifier: Modifier = Modifier, onCellTap: (Int) -> Unit) {
     Layout(modifier = modifier, content = {
         repeat(81) { index ->
+            val selected = index in vm.selected_cells
+            val highlighted = index in vm.reachable_highlighted_cells
+            val background = when {
+                selected -> Color(0x66FFFFFF)
+                highlighted -> Color(0x220000FF)
+                else -> Color.Transparent
+            }
             Box(modifier = Modifier
-                .background(Color.Magenta)
-                .border(1.dp, Color.Black),
+                .background(background)
+                .border(1.dp, Color.Black)
+                .clickable{onCellTap(index)},
                 contentAlignment = Alignment.Center
             ) {
                 Text("$index", color = Color.Black)
@@ -207,38 +219,56 @@ fun SudokuGridUI(modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+fun SudokuGridOverlay(vm: SudokuViewModel, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val cell_size = size.width / 9f
+
+        for (id in vm.reachable_highlighted_cells) {
+            val rc = vm.sudoku_grid.CellIdToCoords(id)
+            drawRect(color = Color(0x2200FF00),
+                topLeft = Offset(rc.c * cell_size, rc.r * cell_size),
+                size = Size(cell_size, cell_size)
+            )
+        }
+
+        for (id in vm.selected_cells) {
+            val rc = vm.sudoku_grid.CellIdToCoords(id)
+            drawRect(color = Color.White,
+                topLeft = Offset(rc.c * cell_size, rc.r * cell_size),
+                size = Size(cell_size, cell_size),
+                style = Stroke(width = 4f)
+            )
+        }
+    }
+}
+
 //val id = vm.sgrid.value.GetRowColFromID(index)
 //Text("${vm.sgrid.value.cells[id.first][id.second].main_digit}", textAlign = TextAlign.Center)
 
 //@Preview
 @Composable
-fun ControlsPanel(modifier: Modifier = Modifier) {
+fun ControlsPanel(modifier: Modifier = Modifier, onAction: (ActionType, Int) -> Unit) {
    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-       val tool_size = 56.dp
+       val tool_size = 54.dp
        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-           KeypadKey(label = "Pause", modifier = Modifier.size(tool_size)) { }
-           KeypadKey(label = "Undo", modifier = Modifier.size(tool_size)) { }
-           KeypadKey(label = "Redo", modifier = Modifier.size(tool_size)) { }
-           KeypadKey(label = "Settings", modifier = Modifier.size(tool_size)) { }
-           KeypadKey(label = "Help", modifier = Modifier.size(tool_size)) { }
-           KeypadKey(label = "Etc", modifier = Modifier.size(tool_size)) { }
+           KeypadKey(label = "Pause", modifier = Modifier.size(tool_size)) { onAction(ActionType.PAUSE, 0) }
+           KeypadKey(label = "Undo", modifier = Modifier.size(tool_size)) { onAction(ActionType.UNDO, 0)  }
+           KeypadKey(label = "Redo", modifier = Modifier.size(tool_size)) { onAction(ActionType.REDO, 0)  }
+           KeypadKey(label = "Settings", modifier = Modifier.size(tool_size)) { onAction(ActionType.SETTINGS, 0)  }
+           KeypadKey(label = "Help", modifier = Modifier.size(tool_size)) { onAction(ActionType.HELP, 0)  }
+           KeypadKey(label = "Stamps", modifier = Modifier.size(tool_size)) { onAction(ActionType.TOGGLE_STAMPS, 0)  }
        }
        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-           KeypadGrid(modifier = Modifier.fillMaxWidth()) {  }
+           KeypadGrid(modifier = Modifier.fillMaxWidth(), onKey = {digit -> onAction(ActionType.KEYPAD_PRESS, digit)}) //add onEvent
            Row(horizontalArrangement = spacedBy(12.dp)) {
-               KeypadKey(label = "Erase", modifier = Modifier.size(tool_size)) { }
-               KeypadKey(label = "Notes", modifier = Modifier.size(tool_size)) { }
-               KeypadKey(label = "Candidates", modifier = Modifier.size(tool_size)) { }
-               KeypadKey(label = "Etc", modifier = Modifier.size(tool_size)) { }
+               KeypadKey(label = "Erase", modifier = Modifier.size(tool_size)) { onAction(ActionType.ERASE, 0)  }
+               KeypadKey(label = "Multiselect", modifier = Modifier.size(tool_size)) { onAction(ActionType.TOGGLE_MULTISELECT, 0)  }
+               KeypadKey(label = "Ortho Line", modifier = Modifier.size(tool_size)) { onAction(ActionType.TOGGLE_ORTHO_LINE_DRAW, 0)  }
+               KeypadKey(label = "Color Select", modifier = Modifier.size(tool_size)) { onAction(ActionType.TOGGLE_COLOR_SELECT, 0)  }
            }
        }
    }
-}
-
-
-@Composable
-fun SudokuOverlays() {
-
 }
 
 //dealing with remembered state for recompose
@@ -300,3 +330,16 @@ fun SudokuOverlays() {
 //    }
 //}
 //)
+/*
+
+        val fontFamily = FontFamily(
+            Font(R.font.inconsolata_light, FontWeight.Light),
+            Font(R.font.inconsolata_black, FontWeight.Black),
+            Font(R.font.inconsolata_bold, FontWeight.Bold),
+            Font(R.font.inconsolata_extrabold, FontWeight.ExtraBold),
+            Font(R.font.inconsolata_extralight, FontWeight.ExtraLight),
+            Font(R.font.inconsolata_medium, FontWeight.Medium),
+            Font(R.font.inconsolata_regular, FontWeight.Normal),
+            Font(R.font.inconsolata_semibold, FontWeight.SemiBold)
+        )
+ */

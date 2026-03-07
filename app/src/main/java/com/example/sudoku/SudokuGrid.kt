@@ -27,110 +27,123 @@ Will need an enum or struct for tracking what actions are done to use in an undo
  */
 
 class SudokuGrid {
-    val cells = MutableList(9) { rindex ->
-        MutableList<CellData>(9) {
-            cindex -> CellData(rindex*9+cindex)
-        }
+
+    val cells = MutableList<CellData>(81) { index ->
+        CellData(index)
     }
 
-    var reachable_rules: Array<(row: Int, col: Int, reachable: MutableSet<Int>) -> Unit> = arrayOf()
+    var reachable_rules: Array<(cell_id: Int, reachable: MutableSet<Int>) -> Unit> = arrayOf()
 
-    var knight_reachable_coord_modifiers = listOf<Pair<Int, Int>>(
-        Pair(-1, -2), Pair(-1, 2), Pair(-2, -1), Pair(-2, 1),
-        Pair(1, -2), Pair(1, 2), Pair(2, -1), Pair(2, 1)
+    var knight_reachable_offsets = listOf<Coords>(
+        Coords(-1, -2), Coords(-1, 2), Coords(-2, -1), Coords(-2, 1),
+        Coords(1, -2), Coords(1, 2), Coords(2, -1), Coords(2, 1)
     )
 
-    var king_reachable_coord_modifiers = listOf<Pair<Int, Int>>(
-        Pair(-1, -1), Pair(0, -1), Pair(1, -1), Pair(-1, 0),
-        Pair(1, 0), Pair(-1, 1), Pair(0, 1), Pair(1, 1)
+    var king_reachable_offsets = listOf<Coords>(
+        Coords(-1, -1), Coords(0, -1), Coords(1, -1), Coords(-1, 0),
+        Coords(1, 0), Coords(-1, 1), Coords(0, 1), Coords(1, 1)
     )
 
     val lines = Array<MutableList<List<Int>>>(9){mutableListOf<List<Int>>()}
 
-    fun GetCellID(row: Int, col: Int): Int {
-        return 9 * row + col
-    }
-
-    fun GetCell(id: Int): CellData {
-        return cells[id/9][id%9]
-    }
-
     fun GetCell(row: Int, col: Int): CellData {
-        return cells[row][col]
+        return cells[row * 9 + col]
     }
 
-    fun GetRowColFromID(id: Int): Pair<Int, Int> {
-        return Pair(id/9, id%9)
-    }
-
-    fun GetReachableCells(row: Int, col: Int): MutableSet<Int> {
+    fun GetReachableCells(cell_id: Int): MutableSet<Int> {
         val reachable = mutableSetOf<Int>()
         for (rule in reachable_rules) {
-            rule(row, col, reachable)
+            rule(cell_id, reachable)
         }
         return reachable
     }
 
+    fun GetReachableCells(cell_ids: List<Int>): MutableSet<Int> {
+        val result = GetReachableCells(cell_ids[0])
+        for (i in 1..<cell_ids.size) {
+            val reachable = GetReachableCells(cell_ids[i])
+            for (id in result) {
+                result.removeIf { !reachable.contains(id) }
+            }
+            result.ifEmpty { break }
+        }
+        return result
+    }
 
     fun CellInBounds(row: Int, col: Int): Boolean {
         return row in 0..<9 && col in 0..<9
     }
 
-    fun GetRowReachable(row: Int, col: Int): List<Int> {
+    fun GetOffsetCellId(cell_id: Int, row_offset: Int, col_offset: Int): Int {
+        return cell_id + row_offset*9 + col_offset
+    }
+
+    fun CellInBounds(cell_id: Int, row_offset: Int, col_offset: Int): Boolean {
+        val cell_coords = CellIdToCoords(cell_id)
+        return CellInBounds(cell_coords.r+row_offset, cell_coords.c+col_offset)
+    }
+
+    fun GetRowReachable(cell_id: Int): List<Int> {
+        val rc = CellIdToCoords(cell_id)
         val reachable = mutableListOf<Int>()
         for (i in 0..<9) {
-            if (i != col) {
-                reachable.add(GetCellID(row, i))
+            if (i != rc.c) {
+                reachable.add(rc.r*9+i)
             }
         }
         return reachable
     }
 
-    fun GetColumnReachable(row: Int, col: Int): List<Int> {
+    fun GetColumnReachable(cell_id: Int): List<Int> {
+        val rc = CellIdToCoords(cell_id)
         val reachable = mutableListOf<Int>()
         for (i in 0..<9) {
-            if (i != row) {
-                reachable.add(GetCellID(i, col))
+            if (i != rc.r) {
+                reachable.add(i*9+rc.c)
             }
         }
         return reachable
     }
 
+    fun CellIdToCoords(cell_id: Int): Coords {
+        return Coords(cell_id / 9, cell_id % 9)
+    }
 
-    fun GetLTRExtendedDiagonalReachable(row: Int, col: Int): List<Int> {
+    fun GetLTRExtendedDiagonalReachable(cell_id: Int): List<Int> {
+        val rc = CellIdToCoords(cell_id)
         var diag_offset = 1
         val reachable = mutableListOf<Int>()
-        var upper_in_bounds = CellInBounds(row-diag_offset, col-diag_offset)
-        var lower_in_bounds = CellInBounds(row-diag_offset, col-diag_offset)
+        var upper_in_bounds = CellInBounds(cell_id, -diag_offset, -diag_offset)
+        var lower_in_bounds = CellInBounds(cell_id, diag_offset, diag_offset)
         while (upper_in_bounds || lower_in_bounds) {
             if (upper_in_bounds) {
-                reachable.add(GetCellID(row-diag_offset, col-diag_offset))
+                reachable.add(GetOffsetCellId(cell_id, -diag_offset, -diag_offset))
             }
             if (lower_in_bounds) {
-                reachable.add(GetCellID(row+diag_offset, col+diag_offset))
+                reachable.add(GetOffsetCellId(cell_id, diag_offset, diag_offset))
             }
             diag_offset++
-            upper_in_bounds = CellInBounds(row-diag_offset, col-diag_offset)
-            lower_in_bounds = CellInBounds(row-diag_offset, col-diag_offset)
+            upper_in_bounds = CellInBounds(cell_id, -diag_offset, -diag_offset)
+            lower_in_bounds = CellInBounds(cell_id, diag_offset, diag_offset)
         }
         return reachable
     }
 
-    fun GetRTLExtendedDiagaonalReachable(row: Int, col: Int): List<Int> {
+    fun GetRTLExtendedDiagaonalReachable(cell_id: Int): List<Int> {
         var diag_offset = 1
         val reachable = mutableListOf<Int>()
-        var upper_in_bounds = CellInBounds(row-diag_offset, col+diag_offset)
-        var lower_in_bounds = CellInBounds(row+diag_offset, col-diag_offset)
+        var upper_in_bounds = CellInBounds(cell_id, -diag_offset, diag_offset)
+        var lower_in_bounds = CellInBounds(cell_id, diag_offset, diag_offset)
         while (upper_in_bounds || lower_in_bounds) {
             if (upper_in_bounds) {
-                reachable.add(GetCellID(row-diag_offset, col+diag_offset))
+                reachable.add(GetOffsetCellId(cell_id, -diag_offset, diag_offset))
             }
             if (lower_in_bounds) {
-                reachable.add(GetCellID(row+diag_offset, col-diag_offset))
+                reachable.add(GetOffsetCellId(cell_id, diag_offset, -diag_offset))
             }
             diag_offset++
-            upper_in_bounds = CellInBounds(row-diag_offset, col+diag_offset)
-            lower_in_bounds = CellInBounds(row+diag_offset, col-diag_offset)
+            upper_in_bounds = CellInBounds(cell_id, -diag_offset, diag_offset)
+            lower_in_bounds = CellInBounds(cell_id, diag_offset, diag_offset)
         }
         return reachable
     }
@@ -138,7 +151,7 @@ class SudokuGrid {
     fun GetOrthogonalCellsForFlag(cell: CellData, flag: CellFlag): List<Int> {
         val adjacent = mutableListOf<Int>()
         for (cc in cell.connected_cells) {
-            val neighbor = GetCell(cc.neighbor_id)
+            val neighbor = cells[cc.neighbor_id]
             if (HasFlag(neighbor, flag)) {
                 adjacent.add(cc.neighbor_id)
             }
@@ -147,9 +160,8 @@ class SudokuGrid {
     }
 
     fun GetNormalSudokuReachable(id: Int, reachable: MutableSet<Int>) {
-        val row_col = GetRowColFromID(id)
-        reachable.addAll(GetColumnReachable(row_col.first, row_col.second))
-        reachable.addAll(GetRowReachable(row_col.first, row_col.second))
+        reachable.addAll(GetColumnReachable(id))
+        reachable.addAll(GetRowReachable(id))
 
         //get reachable in box code
         val box_row_start = (id / 27) * 27
@@ -163,12 +175,10 @@ class SudokuGrid {
         }
     }
 
-    fun GetLineReachable(row: Int, col: Int, line_type: CellFlag): MutableSet<Int> {
-        val cell: CellData = GetCell(row, col)
+    fun GetLineReachable(cell_id: Int, line_type: CellFlag): MutableSet<Int> {
+        val cell: CellData = cells[cell_id]
         val result = mutableSetOf<Int>()
         if (HasFlag(cell, line_type)) {
-            val cell_id = GetCellID(row, col)
-
             for (line in lines[line_type.ordinal]) {
                 if (line.contains(cell_id)) {
                     result.addAll(line)
@@ -178,51 +188,49 @@ class SudokuGrid {
         return result
     }
 
-    fun GetDominoReachable(row: Int, col: Int, domino_type: CellFlag): List<Int> {
-        val cell: CellData = GetCell(row, col)
+    fun GetDominoReachable(cell_id: Int, domino_type: CellFlag): List<Int> {
+        val cell: CellData = cells[cell_id]
         if (HasFlag(cell, domino_type)) {
             return GetOrthogonalCellsForFlag(cell, domino_type)
         }
         return listOf()
     }
 
-    fun GetKnightReachable(row: Int, col: Int): List<Int> {
+    fun GetKnightReachable(cell_id: Int): List<Int> {
         val result = mutableListOf<Int>()
-        for (coord in knight_reachable_coord_modifiers) {
-            val new_row = row + coord.first
-            val new_col = col + coord.second
-           if (CellInBounds(new_row, new_col)) {
-               result.add(GetCellID(new_row, new_col))
-           }
-        }
-        return result
-    }
-
-    fun GetKingReachable(row: Int, col: Int): List<Int> {
-        val result = mutableListOf<Int>()
-        for (coord in king_reachable_coord_modifiers) {
-            val new_row = row + coord.first
-            val new_col = col + coord.second
-            if (CellInBounds(new_row, new_col)) {
-                result.add(GetCellID(new_row, new_col))
+        for (coord in knight_reachable_offsets) {
+            val offset_cell = GetOffsetCellId(cell_id, coord.r, coord.c)
+            if (CellInBounds(offset_cell, coord.r, coord.c)) {
+                result.add(offset_cell)
             }
         }
         return result
     }
 
-    fun GetQueenReachable(row: Int, col: Int): List<Int> {
+    fun GetKingReachable(cell_id: Int): List<Int> {
         val result = mutableListOf<Int>()
-        result.addAll(GetLTRExtendedDiagonalReachable(row, col))
-        result.addAll(GetRTLExtendedDiagaonalReachable(row, col))
-        result.addAll(GetRowReachable(row, col))
-        result.addAll(GetColumnReachable(row, col))
+        for (coord in king_reachable_offsets) {
+            val offset_cell = GetOffsetCellId(cell_id, coord.r, coord.c)
+            if (CellInBounds(offset_cell, coord.r, coord.c)) {
+                result.add(offset_cell)
+            }
+        }
         return result
     }
 
-    fun GetBishopReachable(row: Int, col: Int): List<Int> {
+    fun GetQueenReachable(cell_id: Int): List<Int> {
         val result = mutableListOf<Int>()
-        result.addAll(GetLTRExtendedDiagonalReachable(row, col))
-        result.addAll(GetRTLExtendedDiagaonalReachable(row, col))
+        result.addAll(GetLTRExtendedDiagonalReachable(cell_id))
+        result.addAll(GetRTLExtendedDiagaonalReachable(cell_id))
+        result.addAll(GetRowReachable(cell_id))
+        result.addAll(GetColumnReachable(cell_id))
+        return result
+    }
+
+    fun GetBishopReachable(cell_id: Int): List<Int> {
+        val result = mutableListOf<Int>()
+        result.addAll(GetLTRExtendedDiagonalReachable(cell_id))
+        result.addAll(GetRTLExtendedDiagaonalReachable(cell_id))
         return result
     }
 
@@ -240,18 +248,22 @@ class SudokuGrid {
     fun GetMainDigitCollisions(digit: Int, reachable: MutableSet<Int>): List<Int> {
         val result = mutableListOf<Int>()
         for (id in reachable) {
-            if (GetCell(id).main_digit == digit) {
+            if (cells[id].main_digit == digit) {
                 result.add(id)
             }
         }
         return result
     }
 
+    fun HasDigit(mask: Int, digit: Int): Boolean {
+        return ((1 shl digit) and mask) != 0
+    }
+
     fun GetCornerDigitCollisions(digit: Int, reachable: MutableSet<Int>): List<Int> {
         val result = mutableListOf<Int>()
         for (id in reachable) {
-            val corner_digits = GetCell(id).corner_digits
-            if (corner_digits[digit]) {
+            val corner_digits = cells[id].corner_digit_mask
+            if (HasDigit(corner_digits, digit)) {
                 result.add(id)
             }
         }
@@ -261,8 +273,8 @@ class SudokuGrid {
     fun GetCenterDigitCollisions(digit: Int, reachable: MutableSet<Int>): List<Int> {
         val result = mutableListOf<Int>()
         for (id in reachable) {
-            val center_digits = GetCell(id).center_digits
-            if (center_digits[digit]) {
+            val center_digits = cells[id].center_digit_mask
+            if (HasDigit(center_digits, digit)) {
                 result.add(id)
             }
         }
@@ -277,16 +289,16 @@ class SudokuGrid {
         return result
     }
 
-    fun GetRenbanCollisions(row: Int, col: Int, digit: Int): DigitCollisions {
+    fun GetRenbanCollisions(cell_id: Int, digit: Int): DigitCollisions {
         val cell = CellData(0)
         var result = DigitCollisions()
         if (HasFlag(cell, CellFlag.RENBAN)) {
-            val reachable = GetLineReachable(0, 0, CellFlag.RENBAN)
+            val reachable = GetLineReachable(cell_id, CellFlag.RENBAN)
             result = GetAllDigitCollisions(digit, reachable)
             var min_on_line = 10
             var max_on_line = 0
             for (id in reachable) {
-                val rcell = GetCell(id)
+                val rcell = cells[id]
                 if (rcell.main_digit in 1..9) {
                     min_on_line = min(rcell.main_digit, min_on_line)
                     max_on_line = max(rcell.main_digit, max_on_line)
@@ -321,14 +333,14 @@ class SudokuGrid {
             if (digit > max_on_line) {
                 val digit_diff = abs(min_on_line - digit)
                 if (digit_diff >= reachable.size) {
-                    result.main_collisions.add(GetCellID(row, col))
+                    result.main_collisions.add(cell_id)
                     return result
                 }
             }
             if (digit < min_on_line) {
                 val digit_diff = abs(max_on_line - digit)
                 if (digit_diff >= reachable.size) {
-                    result.main_collisions.add(GetCellID(row, col))
+                    result.main_collisions.add(cell_id)
                     return result
                 }
             }
@@ -422,3 +434,22 @@ class SudokuGrid {
     }
 
 }
+
+
+enum class ActionType {
+    GRID_CELL_SELECT,
+    KEYPAD_PRESS,
+    ERASE,
+    UNDO,
+    REDO,
+    PAUSE,
+    HELP,
+    SETTINGS,
+    TOGGLE_MULTISELECT,
+    TOGGLE_ORTHO_LINE_DRAW,
+    TOGGLE_BORDER_LINE_DRAW,
+    TOGGLE_STAMPS,
+    TOGGLE_COLOR_SELECT
+}
+
+data class Coords(var r: Int, var c: Int)
